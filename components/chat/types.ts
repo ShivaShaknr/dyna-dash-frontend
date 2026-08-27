@@ -9,6 +9,8 @@ export type ChatMessage = {
   timestamp: Date;
   graph?: GraphConfig;
   data?: Record<string, unknown>[];
+  /** When true, assistant text plays a typing animation (graph still shows immediately). */
+  animateText?: boolean;
 };
 
 export const SUGGESTED_PROMPTS = [

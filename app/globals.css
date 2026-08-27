@@ -9,8 +9,9 @@
   --background: #f7f7f8;
   --foreground: #171717;
 }
-p{
+p,li{
   font-size: 12px;
+  line-height: 2;
 }
 
 @theme inline {

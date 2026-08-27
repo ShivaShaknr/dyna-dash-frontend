@@ -1,13 +1,17 @@
+"use client";
+
 import DynamicChart from "@/src/components/DynamicChart";
 import { cn } from "@/lib/utils";
 import { ChatAvatar } from "./ChatAvatar";
-import { MarkdownContent } from "./MarkdownContent";
 import { MessageActions } from "./MessageActions";
+import { TypingMarkdown } from "./TypingMarkdown";
 import type { ChatMessage as ChatMessageType } from "./types";
 
 type ChatMessageProps = {
   message: ChatMessageType;
   onRegenerate?: () => void;
+  onTypingComplete?: () => void;
+  onTypingProgress?: () => void;
 };
 
 function formatMessageTime(timestamp: Date) {
@@ -35,12 +39,18 @@ function getChartTitle(message: ChatMessageType) {
   return `${humanizeKey(yKey)} by ${humanizeKey(xKey)}`;
 }
 
-export function ChatMessage({ message, onRegenerate }: ChatMessageProps) {
+export function ChatMessage({
+  message,
+  onRegenerate,
+  onTypingComplete,
+  onTypingProgress,
+}: ChatMessageProps) {
   const isUser = message.role === "user";
   const showGraph =
     !isUser && message.graph && message.data && message.data.length > 0;
   const hasText = Boolean(message.content?.trim());
   const timeLabel = formatMessageTime(message.timestamp);
+  const isAnimating = Boolean(message.animateText);
 
   if (isUser) {
     return (
@@ -72,7 +82,7 @@ export function ChatMessage({ message, onRegenerate }: ChatMessageProps) {
       <div className="flex min-w-0 max-w-[min(100%,42rem)] flex-1 flex-col gap-3">
         <div className="rounded-2xl bg-zinc-200/80 px-4 py-3">
           {showGraph && message.graph && (
-            <div className="overflow-hidden rounded-xl border border-zinc-300/70 bg-white">
+            <div className="rounded-xl border border-zinc-300/70 bg-white">
               <div className="flex items-start justify-between gap-3 px-4 pt-4">
                 <div className="min-w-0">
                   <h3 className="text-[15px] font-semibold tracking-tight text-zinc-900">
@@ -95,7 +105,7 @@ export function ChatMessage({ message, onRegenerate }: ChatMessageProps) {
                 </button>
               </div>
 
-              <div className="px-2 pb-3 pt-2 sm:px-3">
+              <div className="px-2 pb-4 pt-2 sm:px-3">
                 <DynamicChart
                   type={message.graph.type}
                   xKey={message.graph.xKey}
@@ -107,8 +117,11 @@ export function ChatMessage({ message, onRegenerate }: ChatMessageProps) {
           )}
 
           {hasText && (
-            <MarkdownContent
+            <TypingMarkdown
               content={message.content}
+              animate={isAnimating}
+              onComplete={onTypingComplete}
+              onProgress={onTypingProgress}
               className={cn(
                 "text-[15px] leading-7 text-zinc-800",
                 showGraph && "mt-3",
@@ -117,23 +130,25 @@ export function ChatMessage({ message, onRegenerate }: ChatMessageProps) {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <MessageActions
-            content={message.content}
-            onRegenerate={onRegenerate}
-            className="mt-0"
-          />
-          <time
-            dateTime={
-              message.timestamp instanceof Date
-                ? message.timestamp.toISOString()
-                : new Date(message.timestamp).toISOString()
-            }
-            className="text-[11px] tabular-nums text-zinc-400 mt-[0.45rem]"
-          >
-            {timeLabel}
-          </time>
-        </div>
+        {!isAnimating && (
+          <div className="flex items-center gap-2">
+            <MessageActions
+              content={message.content}
+              onRegenerate={onRegenerate}
+              className="mt-0"
+            />
+            <time
+              dateTime={
+                message.timestamp instanceof Date
+                  ? message.timestamp.toISOString()
+                  : new Date(message.timestamp).toISOString()
+              }
+              className="mt-[0.45rem] text-[11px] tabular-nums text-zinc-400"
+            >
+              {timeLabel}
+            </time>
+          </div>
+        )}
       </div>
     </div>
   );

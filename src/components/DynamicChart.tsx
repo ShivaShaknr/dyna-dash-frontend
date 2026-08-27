@@ -36,7 +36,7 @@ const COLORS = [
 
 const axisTick = {
   fill: "#71717a",
-  fontSize: 11,
+  fontSize: 8,
 };
 
 const gridStroke = "#e4e4e7";
@@ -59,14 +59,14 @@ function ChartTooltip({
   const item = payload[0];
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 shadow-md">
+    <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-[9px] shadow-md">
       {label != null && (
-        <p className="mb-1 text-xs text-zinc-500">
+        <p className="mb-1 text-zinc-500">
           {String(label)}
         </p>
       )}
 
-      <div className="flex items-center gap-2 text-sm">
+      <div className="flex items-center gap-2">
         <span
           className="h-2.5 w-2.5 rounded-full"
           style={{
@@ -220,21 +220,26 @@ export default function DynamicChart({
 
   if (type === "pie") {
     return (
-      <ResponsiveContainer width="100%" height={260}>
-        <PieChart>
+      <ResponsiveContainer width="100%" height={320}>
+        <PieChart
+          margin={{ top: 28, right: 28, bottom: 8, left: 28 }}
+          style={{ overflow: "visible" }}
+        >
           <Pie
             data={normalizedData}
             dataKey={yKey}
             nameKey={xKey}
             cx="50%"
-            cy="45%"
-            innerRadius={45}
-            outerRadius={85}
+            cy="46%"
+            innerRadius={42}
+            outerRadius={72}
             paddingAngle={3}
-            label={({ name, value }) =>
-              `${name}: ${value}`
-            }
-            labelLine={false}
+            labelLine={{
+              stroke: "#a1a1aa",
+              strokeWidth: 1,
+            }}
+            label={({ name, value }) => `${name}: ${value}`}
+            style={{ fontSize: 10 }}
           >
             {normalizedData.map((_, index) => (
               <Cell
@@ -248,10 +253,11 @@ export default function DynamicChart({
 
           <Legend
             verticalAlign="bottom"
-            height={25}
+            height={36}
             iconType="circle"
             wrapperStyle={{
               fontSize: "11px",
+              paddingTop: 8,
             }}
           />
         </PieChart>

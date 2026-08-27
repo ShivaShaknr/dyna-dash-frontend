@@ -13,7 +13,7 @@ import type { ChatMessage as ChatMessageType } from "./types";
 function createMessage(
   role: ChatMessageType["role"],
   content: string,
-  extras?: Pick<ChatMessageType, "graph" | "data">,
+  extras?: Pick<ChatMessageType, "graph" | "data" | "animateText">,
 ): ChatMessageType {
   return {
     id: crypto.randomUUID(),
@@ -27,24 +27,26 @@ function createMessage(
 export function ChatInterface() {
   const [messages, setMessages] = useState<ChatMessageType[]>([]);
   const [inputValue, setInputValue] = useState("");
-  const [isTyping, setIsTyping] = useState(false);
+  const [isWaiting, setIsWaiting] = useState(false);
+  const [isAnimatingText, setIsAnimatingText] = useState(false);
   const [showScrollButton, setShowScrollButton] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const sessionIdRef = useRef("");
+
+  const isBusy = isWaiting || isAnimatingText;
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
     messagesEndRef.current?.scrollIntoView({ behavior, block: "end" });
   }, []);
 
   useEffect(() => {
-    // Fresh conversation on every page load / refresh
     sessionIdRef.current = resetSessionId();
   }, []);
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, isTyping, scrollToBottom]);
+  }, [messages, isWaiting, scrollToBottom]);
 
   useEffect(() => {
     const container = scrollContainerRef.current;
@@ -60,10 +62,40 @@ export function ChatInterface() {
     return () => container.removeEventListener("scroll", handleScroll);
   }, []);
 
+  const finishTextAnimation = useCallback((messageId: string) => {
+    setMessages((prev) =>
+      prev.map((message) =>
+        message.id === messageId
+          ? { ...message, animateText: false }
+          : message,
+      ),
+    );
+    setIsAnimatingText(false);
+  }, []);
+
+  const appendAssistantMessage = useCallback(
+    (
+      content: string,
+      extras?: Pick<ChatMessageType, "graph" | "data">,
+    ) => {
+      const shouldAnimate = Boolean(content.trim());
+      const assistantMessage = createMessage("assistant", content, {
+        ...extras,
+        animateText: shouldAnimate,
+      });
+      setMessages((prev) => [...prev, assistantMessage]);
+      if (shouldAnimate) {
+        setIsAnimatingText(true);
+      }
+      return assistantMessage.id;
+    },
+    [],
+  );
+
   const sendMessage = useCallback(
     async (content: string) => {
       const trimmed = content.trim();
-      if (!trimmed || isTyping) return;
+      if (!trimmed || isBusy) return;
 
       if (!sessionIdRef.current) {
         sessionIdRef.current = resetSessionId();
@@ -72,46 +104,40 @@ export function ChatInterface() {
       const userMessage = createMessage("user", trimmed);
       setMessages((prev) => [...prev, userMessage]);
       setInputValue("");
-      setIsTyping(true);
+      setIsWaiting(true);
 
       try {
         const response = await sendChatMessage(trimmed, sessionIdRef.current);
         sessionIdRef.current = response.sessionId;
 
-        const assistantMessage = createMessage(
-          "assistant",
-          response.answer || "No answer returned.",
-          {
-            graph:
-              response.response.type === "graph"
-                ? response.response.graph
-                : undefined,
-            data: response.data,
-          },
-        );
-        setMessages((prev) => [...prev, assistantMessage]);
+        appendAssistantMessage(response.answer || "No answer returned.", {
+          graph:
+            response.response.type === "graph"
+              ? response.response.graph
+              : undefined,
+          data: response.data,
+        });
       } catch (error) {
         const errorMessage =
           error instanceof Error
             ? error.message
             : "Something went wrong. Please try again.";
 
-        const assistantMessage = createMessage(
-          "assistant",
+        appendAssistantMessage(
           `Sorry, I couldn't process your request. ${errorMessage}`,
         );
-        setMessages((prev) => [...prev, assistantMessage]);
       } finally {
-        setIsTyping(false);
+        setIsWaiting(false);
       }
     },
-    [isTyping],
+    [appendAssistantMessage, isBusy],
   );
 
   const handleClearChat = () => {
     setMessages([]);
     setInputValue("");
-    setIsTyping(false);
+    setIsWaiting(false);
+    setIsAnimatingText(false);
     sessionIdRef.current = resetSessionId();
   };
 
@@ -121,7 +147,7 @@ export function ChatInterface() {
 
   const handleRegenerate = useCallback(
     async (messageId: string) => {
-      if (isTyping) return;
+      if (isBusy) return;
 
       const index = messages.findIndex((message) => message.id === messageId);
       if (index <= 0) return;
@@ -134,7 +160,7 @@ export function ChatInterface() {
       if (!previousUser) return;
 
       setMessages((prev) => prev.slice(0, index));
-      setIsTyping(true);
+      setIsWaiting(true);
 
       try {
         if (!sessionIdRef.current) {
@@ -147,36 +173,27 @@ export function ChatInterface() {
         );
         sessionIdRef.current = response.sessionId;
 
-        const assistantMessage = createMessage(
-          "assistant",
-          response.answer || "No answer returned.",
-          {
-            graph:
-              response.response.type === "graph"
-                ? response.response.graph
-                : undefined,
-            data: response.data,
-          },
-        );
-        setMessages((prev) => [...prev, assistantMessage]);
+        appendAssistantMessage(response.answer || "No answer returned.", {
+          graph:
+            response.response.type === "graph"
+              ? response.response.graph
+              : undefined,
+          data: response.data,
+        });
       } catch (error) {
         const errorMessage =
           error instanceof Error
             ? error.message
             : "Something went wrong. Please try again.";
 
-        setMessages((prev) => [
-          ...prev,
-          createMessage(
-            "assistant",
-            `Sorry, I couldn't process your request. ${errorMessage}`,
-          ),
-        ]);
+        appendAssistantMessage(
+          `Sorry, I couldn't process your request. ${errorMessage}`,
+        );
       } finally {
-        setIsTyping(false);
+        setIsWaiting(false);
       }
     },
-    [isTyping, messages],
+    [appendAssistantMessage, isBusy, messages],
   );
 
   return (
@@ -192,7 +209,7 @@ export function ChatInterface() {
           className="flex flex-1 flex-col overflow-y-auto overscroll-contain"
         >
           <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
-            {messages.length === 0 && !isTyping ? (
+            {messages.length === 0 && !isWaiting ? (
               <ChatWelcome onSelectPrompt={handleSelectPrompt} />
             ) : (
               <div className="flex flex-col py-2 pb-6">
@@ -201,13 +218,23 @@ export function ChatInterface() {
                     key={message.id}
                     message={message}
                     onRegenerate={
-                      message.role === "assistant"
+                      message.role === "assistant" && !isBusy
                         ? () => void handleRegenerate(message.id)
+                        : undefined
+                    }
+                    onTypingComplete={
+                      message.animateText
+                        ? () => finishTextAnimation(message.id)
+                        : undefined
+                    }
+                    onTypingProgress={
+                      message.animateText
+                        ? () => scrollToBottom("auto")
                         : undefined
                     }
                   />
                 ))}
-                {isTyping && <TypingIndicator />}
+                {isWaiting && <TypingIndicator />}
                 <div ref={messagesEndRef} className="h-px shrink-0" />
               </div>
             )}
@@ -231,7 +258,7 @@ export function ChatInterface() {
           value={inputValue}
           onChange={setInputValue}
           onSubmit={() => void sendMessage(inputValue)}
-          disabled={isTyping}
+          disabled={isBusy}
         />
       </div>
     </div>
