@@ -2,6 +2,8 @@
 
 import DynamicChart from "@/src/components/DynamicChart";
 import { cn } from "@/lib/utils";
+import { useState } from "react";
+import { ChartTypeMenu } from "./ChartTypeMenu";
 import { ChatAvatar } from "./ChatAvatar";
 import { MessageActions } from "./MessageActions";
 import { TypingMarkdown } from "./TypingMarkdown";
@@ -30,12 +32,14 @@ function humanizeKey(key: string) {
     .trim();
 }
 
-function getChartTitle(message: ChatMessageType) {
-  if (!message.graph) return "Chart";
-  const { type, xKey, yKey } = message.graph;
+function getChartTitle(
+  graph: NonNullable<ChatMessageType["graph"]>,
+  chartType: NonNullable<ChatMessageType["graph"]>["type"],
+) {
+  const { xKey, yKey } = graph;
 
-  if (type === "pie") return humanizeKey(yKey);
-  if (type === "line") return `${humanizeKey(yKey)} trend`;
+  if (chartType === "pie") return humanizeKey(yKey);
+  if (chartType === "line") return `${humanizeKey(yKey)} trend`;
   return `${humanizeKey(yKey)} by ${humanizeKey(xKey)}`;
 }
 
@@ -51,6 +55,9 @@ export function ChatMessage({
   const hasText = Boolean(message.content?.trim());
   const timeLabel = formatMessageTime(message.timestamp);
   const isAnimating = Boolean(message.animateText);
+  const [chartType, setChartType] = useState(
+    message.graph?.type ?? "bar",
+  );
 
   if (isUser) {
     return (
@@ -86,28 +93,21 @@ export function ChatMessage({
               <div className="flex items-start justify-between gap-3 px-4 pt-4">
                 <div className="min-w-0">
                   <h3 className="text-[15px] font-semibold tracking-tight text-zinc-900">
-                    {getChartTitle(message)}
+                    {getChartTitle(message.graph, chartType)}
                   </h3>
                   <p className="mt-0.5 text-[13px] text-zinc-500">
                     Results from your dashboard query
                   </p>
                 </div>
-                <button
-                  type="button"
-                  aria-label="Chart options"
-                  className="shrink-0 rounded-lg p-1 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600"
-                >
-                  <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
-                    <circle cx="5" cy="12" r="1.5" />
-                    <circle cx="12" cy="12" r="1.5" />
-                    <circle cx="19" cy="12" r="1.5" />
-                  </svg>
-                </button>
+                <ChartTypeMenu
+                  currentType={chartType}
+                  onTypeChange={setChartType}
+                />
               </div>
 
               <div className="px-2 pb-4 pt-2 sm:px-3">
                 <DynamicChart
-                  type={message.graph.type}
+                  type={chartType}
                   xKey={message.graph.xKey}
                   yKey={message.graph.yKey}
                   data={message.data ?? []}
